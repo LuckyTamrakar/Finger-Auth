@@ -1,41 +1,31 @@
-### Finger Auth
+# Frappe / ERPNext Fingerprint (WebAuthn) Login
 
-Face or Finger Recognization
+A custom passwordless biometric login integration for Frappe/ERPNext (`finger_auth`). It supports built-in device sensors (Windows Hello, Touch ID, Android/iPhone biometrics) as well as cross-device passkeys (phone QR code).
 
-### Installation
+---
 
-You can install this app using the [bench](https://github.com/frappe/bench) CLI:
+## Features
+
+- Register one or more biometric devices per user directly from the **User** form in Desk.
+- Authenticate on `/login` using a fingerprint / passkey without typing a password.
+- Cryptographic challenge-response verification stored temporarily in Redis cache (5-minute TTL).
+- Replay/clone detection via authenticator `sign_count` tracking.
+- Compatible with Frappe's standard `LoginManager` (`login_as`) and `on_session_creation` hooks.
+
+---
+
+## Prerequisites
+
+- **Frappe / ERPNext** with a custom app (`finger_auth`).
+- **HTTPS** in production (browsers treat `http://localhost:<port>` as a secure context for local development).
+- **Domain name or `localhost`** (raw IP addresses such as `127.0.0.1` or `192.168.x.x` are rejected by WebAuthn).
+
+---
+
+## Installation & Setup
+
+### 1. Install the Python dependency
+Install `webauthn` inside your bench virtual environment:
 
 ```bash
-cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch version-16
-bench install-app finger_auth
-```
-
-### Contributing
-
-This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:
-
-```bash
-cd apps/finger_auth
-pre-commit install
-```
-
-Pre-commit is configured to use the following tools for checking and formatting your code:
-
-- ruff
-- eslint
-- prettier
-- pyupgrade
-### CI
-
-This app can use GitHub Actions for CI. The following workflows are configured:
-
-- CI: Installs this app and runs unit tests on every push to `develop` branch.
-- Linters: Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) on every pull request.
-
-
-### License
-
-mit
-# Finger-Auth
+./env/bin/pip install webauthn
