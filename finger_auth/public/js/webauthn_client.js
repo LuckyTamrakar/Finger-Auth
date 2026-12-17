@@ -1,5 +1,3 @@
-// Base64URL helpers for WebAuthn ArrayBuffer conversion
-console.log("WebAuthn client script loaded.");
 const bufferToBase64URL = (buffer) => {
     const bytes = new Uint8Array(buffer);
     let str = "";
@@ -17,7 +15,6 @@ const base64URLToBuffer = (base64URL) => {
     return bytes.buffer;
 };
 
-// 1. Call this from a button inside User Profile / Desk when logged in
 async function registerFingerprint(deviceName = "Primary Device") {
     const optRes = await frappe.call({
         method: "finger_auth.finger_auths.get_registration_options",
@@ -51,21 +48,96 @@ async function registerFingerprint(deviceName = "Primary Device") {
     frappe.msgprint(verifyRes.message.message);
 }
 
-// 2. Call this from a "Login with Fingerprint" button on the /login 
-console.log("Login page detected. Adding fingerprint login button.");
 frappe.ready(() => {
-    if (window.location.pathname !== "/login") return;
-    console.log("Login page detected. Adding fingerprint login button.");
+    if (!window.location.pathname.startsWith("/login")) return;
+
     const $loginBtn = $(".for-login .btn-login");
     if (!$loginBtn.length || $("#btn-fingerprint-login").length) return;
 
-    const $fpBtn = $(`
-        <button type="button" id="btn-fingerprint-login" class="btn btn-sm btn-default btn-block mt-2">
-            Login with Fingerprint
-        </button>
+    // Inject clean styles so the button stands out clearly on the login card
+    if (!$("#fp-login-styles").length) {
+        $("head").append(`
+            <style id="fp-login-styles">
+                .fp-divider {
+                    display: flex;
+                    align-items: center;
+                    text-align: center;
+                    margin: 14px 0 12px;
+                    color: var(--text-muted, #6c7680);
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 0.06em;
+                    text-transform: uppercase;
+                }
+                .fp-divider::before,
+                .fp-divider::after {
+                    content: "";
+                    flex: 1;
+                    border-bottom: 1px solid var(--border-color, #d1d8dd);
+                }
+                .fp-divider::before {
+                    margin-right: 10px;
+                }
+                .fp-divider::after {
+                    margin-left: 10px;
+                }
+                #btn-fingerprint-login {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    width: 100%;
+                    padding: 9px 14px;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: var(--primary, #2490ef);
+                    background-color: var(--bg-color, #ffffff);
+                    border: 1.5px solid var(--primary, #2490ef);
+                    border-radius: var(--border-radius-md, 6px);
+                    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+                    transition: all 0.15s ease;
+                    cursor: pointer;
+                }
+                #btn-fingerprint-login:hover:not(:disabled) {
+                    background-color: var(--primary, #2490ef);
+                    color: #ffffff;
+                    box-shadow: 0 3px 8px rgba(36, 144, 239, 0.22);
+                    transform: translateY(-1px);
+                }
+                #btn-fingerprint-login:active:not(:disabled) {
+                    transform: translateY(0);
+                }
+                #btn-fingerprint-login:disabled {
+                    opacity: 0.75;
+                    cursor: wait;
+                }
+                #btn-fingerprint-login svg {
+                    flex-shrink: 0;
+                }
+            </style>
+        `);
+    }
+
+    const fingerprintIcon = `
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4" />
+        </svg>
+    `;
+
+    const defaultBtnHtml = `${fingerprintIcon}<span>Login with Fingerprint</span>`;
+
+    const $fpWrapper = $(`
+        <div class="fp-login-container">
+            <div class="fp-divider">or</div>
+            <button type="button" id="btn-fingerprint-login">
+                ${defaultBtnHtml}
+            </button>
+        </div>
     `);
 
-    $loginBtn.after($fpBtn);
+    const $fpBtn = $fpWrapper.find("#btn-fingerprint-login");
+    $loginBtn.after($fpWrapper);
 
     $fpBtn.on("click", async () => {
         const email = $("#login_email").val()?.trim();
@@ -75,14 +147,14 @@ frappe.ready(() => {
             return;
         }
 
-        $fpBtn.prop("disabled", true).text("Waiting for fingerprint...");
+        $fpBtn.prop("disabled", true).html(`${fingerprintIcon}<span>Waiting for fingerprint...</span>`);
         try {
             await loginWithFingerprint(email);
         } catch (err) {
             console.error("Fingerprint login error:", err);
             frappe.msgprint(err.message || "Fingerprint login failed or cancelled.");
         } finally {
-            $fpBtn.prop("disabled", false).text("Login with Fingerprint");
+            $fpBtn.prop("disabled", false).html(defaultBtnHtml);
         }
     });
 });
@@ -104,7 +176,6 @@ async function loginWithFingerprint(email) {
         id: base64URLToBuffer(cred.id),
     }));
 
-    // Triggers OS fingerprint prompt
     const assertion = await navigator.credentials.get({ publicKey: options });
 
     const payload = {
