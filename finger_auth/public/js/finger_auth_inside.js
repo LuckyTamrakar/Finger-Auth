@@ -19,7 +19,7 @@ const base64URLToBuffer = (base64URL) => {
 async function registerFingerprint(deviceName = "Primary Device") {
     try {
         const optRes = await frappe.call({
-            method: "finger_auth.finger_auth.get_registration_options",
+            method: "finger_auth.finger_auths.get_registration_options",
         });
         const options = optRes.message;
 
@@ -47,7 +47,7 @@ async function registerFingerprint(deviceName = "Primary Device") {
         };
 
         const verifyRes = await frappe.call({
-            method: "finger_auth.finger_auth.verify_registration",
+            method: "finger_auth.finger_auths.verify_registration",
             args: {
                 credential_json: JSON.stringify(payload),
                 device_name: deviceName,
@@ -69,7 +69,7 @@ async function loginWithFingerprint(email) {
     }
 
     const optRes = await frappe.call({
-        method: "finger_auth.finger_auth.get_login_options",
+        method: "finger_auth.finger_auths.get_login_options",
         args: { email },
     });
     const options = optRes.message;
@@ -97,7 +97,7 @@ async function loginWithFingerprint(email) {
     };
 
     const loginRes = await frappe.call({
-        method: "finger_auth.finger_auth.verify_login",
+        method: "finger_auth.finger_auths.verify_login",
         args: {
             email,
             credential_json: JSON.stringify(payload),
