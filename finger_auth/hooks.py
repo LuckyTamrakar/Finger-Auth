@@ -39,7 +39,7 @@ app_license = "mit"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/finger_auth/css/finger_auth.css"
-# web_include_js = "/assets/finger_auth/js/finger_auth.js"
+web_include_js = "/assets/finger_auth/js/webauthn_client.js"
 
 # include custom scss in every website theme (without file extension ".scss")
 # website_theme_scss = "finger_auth/public/scss/website"
@@ -123,7 +123,9 @@ app_license = "mit"
 # Build
 # ------------------
 # To hook into the build process
-
+app_include_js = [
+	"/assets/dda_ifmis/js/restrict_route.js"
+]
 # after_build = "finger_auth.build.after_build"
 
 # To hook into the build process of other apps
