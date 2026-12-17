@@ -15,37 +15,106 @@ const base64URLToBuffer = (base64URL) => {
     return bytes.buffer;
 };
 
+function setDisplayFrozen(frozen, message = "Waiting for fingerprint verification...") {
+    const overlayId = "fingerprint-freeze-overlay";
+    let overlay = document.getElementById(overlayId);
+
+    if (!frozen) {
+        if (overlay) overlay.remove();
+        return;
+    }
+
+    if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.id = overlayId;
+        overlay.style.cssText = `
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(2px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-family: inherit;
+            gap: 12px;
+            user-select: none;
+        `;
+        overlay.innerHTML = `
+            <div style="
+                width: 36px;
+                height: 36px;
+                border: 3px solid rgba(255, 255, 255, 0.3);
+                border-top-color: #ffffff;
+                border-radius: 50%;
+                animation: fp-spin 0.8s linear infinite;
+            "></div>
+            <div id="${overlayId}-text" style="font-size: 15px; font-weight: 500;"></div>
+            <style>
+                @keyframes fp-spin { to { transform: rotate(360deg); } }
+            </style>
+        `;
+        document.body.appendChild(overlay);
+    }
+
+    const textEl = document.getElementById(`${overlayId}-text`);
+    if (textEl) textEl.textContent = message;
+}
+
 async function registerFingerprint(deviceName = "Primary Device") {
-    const optRes = await frappe.call({
-        method: "finger_auth.finger_auths.get_registration_options",
-    });
-    const options = optRes.message;
+    setDisplayFrozen(true, "Preparing fingerprint prompt...");
 
-    options.challenge = base64URLToBuffer(options.challenge);
-    options.user.id = base64URLToBuffer(options.user.id);
+    try {
+        const optRes = await frappe.call({
+            method: "finger_auth.finger_auths.get_registration_options",
+        });
+        const options = optRes.message;
 
-    // Triggers OS fingerprint prompt
-    const credential = await navigator.credentials.create({ publicKey: options });
+        options.challenge = base64URLToBuffer(options.challenge);
+        options.user.id = base64URLToBuffer(options.user.id);
 
-    const payload = {
-        id: credential.id,
-        rawId: bufferToBase64URL(credential.rawId),
-        type: credential.type,
-        response: {
-            attestationObject: bufferToBase64URL(credential.response.attestationObject),
-            clientDataJSON: bufferToBase64URL(credential.response.clientDataJSON),
-        },
-    };
+        setDisplayFrozen(true, "Complete the fingerprint prompt on your device...");
+        const credential = await navigator.credentials.create({ publicKey: options });
 
-    const verifyRes = await frappe.call({
-        method: "finger_auth.finger_auths.verify_registration",
-        args: {
-            credential_json: JSON.stringify(payload),
-            device_name: deviceName,
-        },
-    });
+        if (!credential) {
+            throw new Error("No credential was returned.");
+        }
 
-    frappe.msgprint(verifyRes.message.message);
+        const payload = {
+            id: credential.id,
+            rawId: bufferToBase64URL(credential.rawId),
+            type: credential.type,
+            response: {
+                attestationObject: bufferToBase64URL(credential.response.attestationObject),
+                clientDataJSON: bufferToBase64URL(credential.response.clientDataJSON),
+            },
+        };
+
+        setDisplayFrozen(true, "Verifying and saving your device...");
+        const verifyRes = await frappe.call({
+            method: "finger_auth.finger_auths.verify_registration",
+            args: {
+                credential_json: JSON.stringify(payload),
+                device_name: deviceName,
+            },
+        });
+
+        frappe.msgprint(verifyRes.message.message);
+    } catch (err) {
+        const msg =
+            err?.name === "NotAllowedError"
+                ? "Fingerprint registration was cancelled or timed out."
+                : err?.message || "Fingerprint registration failed.";
+        frappe.msgprint({
+            title: __("Fingerprint Registration"),
+            message: msg,
+            indicator: "red",
+        });
+    } finally {
+        setDisplayFrozen(false);
+    }
 }
 
 frappe.ready(() => {
