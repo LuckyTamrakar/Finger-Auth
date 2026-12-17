@@ -124,7 +124,7 @@ doctype_js = {"User" : "public/js/user_button.js"}
 # ------------------
 # To hook into the build process
 app_include_js = [
-	"/assets/dda_ifmis/js/finger_auth_inside.js"
+	"/assets/finger_auth/js/finger_auth_inside.js"
 ]
 # after_build = "finger_auth.build.after_build"
 
