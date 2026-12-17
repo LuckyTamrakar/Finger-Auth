@@ -1,15 +1,3 @@
-//frappe.router.on('change', () => {
-//    let route = frappe.get_route();
-//    if (frappe.session.user != "Administrator") {
-//            apply_restrictions(route);
-//        }
-//    } );
-// frappe.router.on('change', () => {
-//     let route = frappe.get_route();
-//     if (frappe.session.user != "Administrator") {
-//             apply_restrictions(route);
-//         }
-//     } );
 const bufferToBase64URL = (buffer) => {
     const bytes = new Uint8Array(buffer);
     let str = "";

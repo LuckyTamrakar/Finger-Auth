@@ -52,7 +52,7 @@ web_include_js = "/assets/finger_auth/js/webauthn_client.js"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"User" : "public/js/user_button.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -124,7 +124,7 @@ web_include_js = "/assets/finger_auth/js/webauthn_client.js"
 # ------------------
 # To hook into the build process
 app_include_js = [
-	"/assets/dda_ifmis/js/restrict_route.js"
+	"/assets/dda_ifmis/js/finger_auth_inside.js"
 ]
 # after_build = "finger_auth.build.after_build"
 
