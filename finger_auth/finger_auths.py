@@ -92,12 +92,17 @@ def verify_registration(credential_json, device_name="My Device"):
 
 @frappe.whitelist(allow_guest=True)
 def get_login_options(email):
-    if not frappe.db.exists("User", {"name": email, "enabled": 1}):
+    username = frappe.db.get_value("User", {"username": email}, "name") or frappe.db.get_value("User", {"email": email}, "name")
+
+    if not username:
         frappe.throw(_("Invalid user or user disabled."))
+
+    if not frappe.db.get_value("User", username, "enabled"):
+        frappe.throw(_("User is disabled. Please contact the administrator."))
 
     creds = frappe.get_all(
         "FingerPrint User Wise",
-        filters={"user": email},
+        filters={"user": username},
         fields=["credential_id"],
     )
     if not creds:
@@ -124,6 +129,15 @@ def get_login_options(email):
 
 @frappe.whitelist(allow_guest=True)
 def verify_login(email, credential_json):
+    username = frappe.db.get_value("User", {"email": email}, "name")
+    if not username:
+        username = frappe.db.get_value("User", {"username": email}, "name")
+    if not username:
+        frappe.throw(_("Invalid user."))
+    if username:
+        if not frappe.get_value("User", username, "enabled"):
+            frappe.throw(_("User is disabled. Please contact the administrator."))
+
     expected_challenge_b64 = frappe.cache().get_value(f"webauthn_auth_{email}")
     if not expected_challenge_b64:
         frappe.throw(_("Login challenge expired. Please try again."))
@@ -133,7 +147,7 @@ def verify_login(email, credential_json):
 
     stored = frappe.db.get_value(
         "FingerPrint User Wise",
-        {"user": email, "credential_id": raw_id},
+        {"user": username, "credential_id": raw_id},
         ["name", "public_key", "sign_count"],
         as_dict=True,
     )
@@ -153,7 +167,7 @@ def verify_login(email, credential_json):
     frappe.db.set_value("FingerPrint User Wise", stored.name, "sign_count", verification.new_sign_count)
     frappe.cache().delete_value(f"webauthn_auth_{email}")
 
-    frappe.local.login_manager.login_as(email)
+    frappe.local.login_manager.login_as(username)
     frappe.db.commit()
 
     return {"status": "success", "redirect_to": "/app"}
