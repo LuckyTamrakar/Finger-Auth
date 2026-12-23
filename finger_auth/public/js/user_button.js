@@ -22,7 +22,7 @@ frappe.ui.form.on("User", {
                     __("Register Fingerprint"),
                     __("Scan & Save")
                 );
-            }, __("Actions"));
+            });
         }
     },
 });
