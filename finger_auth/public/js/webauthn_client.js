@@ -117,13 +117,63 @@ async function registerFingerprint(deviceName = "Primary Device") {
     }
 }
 
+async function loginWithFingerprint() {
+    setDisplayFrozen(true, "Preparing fingerprint login...");
+
+    try {
+        const optRes = await frappe.call({
+            method: "finger_auth.finger_auths.get_login_options",
+        });
+        const options = optRes.message;
+        const challengeId = options.challenge_id;
+        delete options.challenge_id;
+
+        options.challenge = base64URLToBuffer(options.challenge);
+
+        setDisplayFrozen(true, "Scan your fingerprint to sign in...");
+        const assertion = await navigator.credentials.get({ publicKey: options });
+
+        if (!assertion) {
+            throw new Error("No credential was returned.");
+        }
+
+        const payload = {
+            id: assertion.id,
+            rawId: bufferToBase64URL(assertion.rawId),
+            type: assertion.type,
+            response: {
+                authenticatorData: bufferToBase64URL(assertion.response.authenticatorData),
+                clientDataJSON: bufferToBase64URL(assertion.response.clientDataJSON),
+                signature: bufferToBase64URL(assertion.response.signature),
+                userHandle: assertion.response.userHandle
+                    ? bufferToBase64URL(assertion.response.userHandle)
+                    : null,
+            },
+        };
+
+        setDisplayFrozen(true, "Verifying your account...");
+        const loginRes = await frappe.call({
+            method: "finger_auth.finger_auths.verify_login",
+            args: {
+                challenge_id: challengeId,
+                credential_json: JSON.stringify(payload),
+            },
+        });
+
+        if (loginRes.message.status === "success") {
+            window.location.href = loginRes.message.redirect_to;
+        }
+    } finally {
+        setDisplayFrozen(false);
+    }
+}
+
 frappe.ready(() => {
     if (!window.location.pathname.startsWith("/login")) return;
 
     const $loginBtn = $(".for-login .btn-login");
     if (!$loginBtn.length || $("#btn-fingerprint-login").length) return;
 
-    // Inject clean styles so the button stands out clearly on the login card
     if (!$("#fp-login-styles").length) {
         $("head").append(`
             <style id="fp-login-styles">
@@ -209,67 +259,18 @@ frappe.ready(() => {
     $loginBtn.after($fpWrapper);
 
     $fpBtn.on("click", async () => {
-        const email = $("#login_email").val()?.trim();
-        if (!email) {
-            frappe.msgprint("Please enter your email or username first.");
-            $("#login_email").focus();
-            return;
-        }
-
         $fpBtn.prop("disabled", true).html(`${fingerprintIcon}<span>Waiting for fingerprint...</span>`);
         try {
-            await loginWithFingerprint(email);
+            await loginWithFingerprint();
         } catch (err) {
             console.error("Fingerprint login error:", err);
-            frappe.msgprint(err.message || "Fingerprint login failed or cancelled.");
+            const msg =
+                err?.name === "NotAllowedError"
+                    ? "Fingerprint login was cancelled or timed out."
+                    : err?.message || "Fingerprint login failed.";
+            frappe.msgprint(msg);
         } finally {
             $fpBtn.prop("disabled", false).html(defaultBtnHtml);
         }
     });
 });
-async function loginWithFingerprint(email) {
-    if (!email) {
-        frappe.msgprint("Please enter your email or username first.");
-        return;
-    }
-
-    const optRes = await frappe.call({
-        method: "finger_auth.finger_auths.get_login_options",
-        args: { email },
-    });
-    const options = optRes.message;
-
-    options.challenge = base64URLToBuffer(options.challenge);
-    options.allowCredentials = options.allowCredentials.map((cred) => ({
-        ...cred,
-        id: base64URLToBuffer(cred.id),
-    }));
-
-    const assertion = await navigator.credentials.get({ publicKey: options });
-
-    const payload = {
-        id: assertion.id,
-        rawId: bufferToBase64URL(assertion.rawId),
-        type: assertion.type,
-        response: {
-            authenticatorData: bufferToBase64URL(assertion.response.authenticatorData),
-            clientDataJSON: bufferToBase64URL(assertion.response.clientDataJSON),
-            signature: bufferToBase64URL(assertion.response.signature),
-            userHandle: assertion.response.userHandle
-                ? bufferToBase64URL(assertion.response.userHandle)
-                : null,
-        },
-    };
-
-    const loginRes = await frappe.call({
-        method: "finger_auth.finger_auths.verify_login",
-        args: {
-            email,
-            credential_json: JSON.stringify(payload),
-        },
-    });
-
-    if (loginRes.message.status === "success") {
-        window.location.href = loginRes.message.redirect_to;
-    }
-}

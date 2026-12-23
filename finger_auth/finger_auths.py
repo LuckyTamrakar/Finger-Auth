@@ -12,7 +12,7 @@ from webauthn.helpers import bytes_to_base64url, base64url_to_bytes
 from webauthn.helpers.structs import (
     AuthenticatorSelectionCriteria,
     UserVerificationRequirement,
-    PublicKeyCredentialDescriptor,
+    ResidentKeyRequirement,
 )
 
 RP_NAME = "DDA IFMIS Portal"
@@ -45,6 +45,8 @@ def get_registration_options():
         user_name=user,
         user_display_name=user_doc.full_name or user,
         authenticator_selection=AuthenticatorSelectionCriteria(
+            # Forces discoverable credential (passkey) so user doesn't need to type email
+            resident_key=ResidentKeyRequirement.REQUIRED,
             user_verification=UserVerificationRequirement.PREFERRED,
         ),
     )
@@ -90,69 +92,51 @@ def verify_registration(credential_json, device_name="My Device"):
     return {"status": "success", "message": _("Fingerprint registered successfully.")}
 
 
+# ---------------------------------------------------------
+# PASSWORDLESS LOGIN (No email required)
+# ---------------------------------------------------------
+
 @frappe.whitelist(allow_guest=True)
-def get_login_options(email):
-    username = frappe.db.get_value("User", {"username": email}, "name") or frappe.db.get_value("User", {"email": email}, "name")
-
-    if not username:
-        frappe.throw(_("Invalid user or user disabled."))
-
-    if not frappe.db.get_value("User", username, "enabled"):
-        frappe.throw(_("User is disabled. Please contact the administrator."))
-
-    creds = frappe.get_all(
-        "FingerPrint User Wise",
-        filters={"user": username},
-        fields=["credential_id"],
-    )
-    if not creds:
-        frappe.throw(_("No fingerprint registered for this account."))
-
-    allow_credentials = [
-        PublicKeyCredentialDescriptor(id=base64url_to_bytes(c.credential_id))
-        for c in creds
-    ]
-
+def get_login_options():
+    # No allow_credentials passed -> browser prompts user to pick from saved passkeys
     options = generate_authentication_options(
         rp_id=_get_rp_id(),
-        allow_credentials=allow_credentials,
         user_verification=UserVerificationRequirement.PREFERRED,
     )
 
+    challenge_id = frappe.generate_hash(length=16)
     frappe.cache().set_value(
-        f"webauthn_auth_{email}",
+        f"webauthn_auth_{challenge_id}",
         bytes_to_base64url(options.challenge),
         expires_in_sec=300,
     )
-    return json.loads(options_to_json(options))
+
+    data = json.loads(options_to_json(options))
+    data["challenge_id"] = challenge_id
+    return data
 
 
 @frappe.whitelist(allow_guest=True)
-def verify_login(email, credential_json):
-    username = frappe.db.get_value("User", {"email": email}, "name")
-    if not username:
-        username = frappe.db.get_value("User", {"username": email}, "name")
-    if not username:
-        frappe.throw(_("Invalid user."))
-    if username:
-        if not frappe.get_value("User", username, "enabled"):
-            frappe.throw(_("User is disabled. Please contact the administrator."))
-
-    expected_challenge_b64 = frappe.cache().get_value(f"webauthn_auth_{email}")
+def verify_login(challenge_id, credential_json):
+    expected_challenge_b64 = frappe.cache().get_value(f"webauthn_auth_{challenge_id}")
     if not expected_challenge_b64:
         frappe.throw(_("Login challenge expired. Please try again."))
 
     cred_data = json.loads(credential_json) if isinstance(credential_json, str) else credential_json
     raw_id = cred_data.get("id")
 
+    # Find the user automatically from the credential_id returned by the device
     stored = frappe.db.get_value(
         "FingerPrint User Wise",
-        {"user": username, "credential_id": raw_id},
-        ["name", "public_key", "sign_count"],
+        {"credential_id": raw_id},
+        ["name", "user", "public_key", "sign_count"],
         as_dict=True,
     )
     if not stored:
         frappe.throw(_("Unrecognized fingerprint credential."))
+
+    if not frappe.db.get_value("User", stored.user, "enabled"):
+        frappe.throw(_("User account is disabled."))
 
     verification = verify_authentication_response(
         credential=credential_json,
@@ -165,9 +149,9 @@ def verify_login(email, credential_json):
     )
 
     frappe.db.set_value("FingerPrint User Wise", stored.name, "sign_count", verification.new_sign_count)
-    frappe.cache().delete_value(f"webauthn_auth_{email}")
+    frappe.cache().delete_value(f"webauthn_auth_{challenge_id}")
 
-    frappe.local.login_manager.login_as(username)
+    frappe.local.login_manager.login_as(stored.user)
     frappe.db.commit()
 
     return {"status": "success", "redirect_to": "/app"}
